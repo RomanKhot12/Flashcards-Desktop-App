@@ -1,4 +1,4 @@
-# Главное окно приложения: список колод, таблица карточек и поиск.
+# Главное окно приложения: список колод, таблица карточек, поиск и запуск обучения.
 
 from pathlib import Path
 
@@ -14,11 +14,14 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem,
 )
 
+from app.config import MODE_MARATHON, MODE_MIX, MODE_ONE_DECK
 from app.exceptions import FlashcardsError
+from app.leitner import create_study_session
 from app.ui.card_dialog import CardDialog
+from app.ui.study_dialog import StudyDialog
 
 
-# Главное окно: управление колодами и карточками
+# Главное окно: управление колодами, карточками и режимами обучения
 class MainWindow(QMainWindow):
     def __init__(self, repo):
         super().__init__()
@@ -65,6 +68,10 @@ class MainWindow(QMainWindow):
         self.editCardButton.clicked.connect(self.on_edit_card)
         self.deleteCardButton.clicked.connect(self.on_delete_card)
 
+        self.studyOneButton.clicked.connect(self.on_study_one_deck)
+        self.studyMixButton.clicked.connect(self.on_study_mix)
+        self.studyMarathonButton.clicked.connect(self.on_study_marathon)
+
     # Получение текущих выбранных элементов
 
     def get_selected_id(self, table):
@@ -86,11 +93,25 @@ class MainWindow(QMainWindow):
             return ""
         return item.text()
 
+    # Возвращает id колод, отмеченных галочками (для режима «Микс»)
+    def get_checked_deck_ids(self):
+        checked_ids = []
+        for row_idx in range(self.decksTable.rowCount()):
+            item = self.decksTable.item(row_idx, 0)
+            if item is None:
+                continue
+            if item.checkState() == Qt.CheckState.Checked:
+                deck_id = item.data(Qt.ItemDataRole.UserRole)
+                if deck_id is not None:
+                    checked_ids.append(deck_id)
+        return checked_ids
+
     # Обновление таблиц
 
     def refresh_decks(self, select_deck_id=None):
         if select_deck_id is None:
             select_deck_id = self.get_selected_id(self.decksTable)
+        checked_ids = set(self.get_checked_deck_ids())
 
         decks = self.repo.list_decks()
         self.decksTable.setRowCount(len(decks))
@@ -99,6 +120,11 @@ class MainWindow(QMainWindow):
         for row_idx, deck in enumerate(decks):
             name_item = QTableWidgetItem(deck.name)
             name_item.setData(Qt.ItemDataRole.UserRole, deck.id)
+            name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            if deck.id in checked_ids:
+                name_item.setCheckState(Qt.CheckState.Checked)
+            else:
+                name_item.setCheckState(Qt.CheckState.Unchecked)
 
             total_item = QTableWidgetItem(str(deck.total_cards))
             due_item = QTableWidgetItem(str(deck.due_cards))
@@ -305,3 +331,47 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Ошибка", str(exc))
             return
         self.refresh_decks(select_deck_id=deck_id)
+
+    # Запуск режимов обучения
+
+    def start_study(self, mode, deck_ids, title):
+        due_only = self.onlyDueCheckBox.isChecked()
+        try:
+            session = create_study_session(
+                self.repo,
+                mode=mode,
+                deck_ids=deck_ids,
+                due_only=due_only,
+            )
+        except (FlashcardsError, ValueError) as exc:
+            QMessageBox.warning(self, "Ошибка", str(exc))
+            return
+
+        if session.is_finished:
+            QMessageBox.information(self, "Обучение", "На сегодня всё повторено")
+            return
+
+        dialog = StudyDialog(session, self.repo, title=title, parent=self)
+        dialog.exec()
+        # После обучения обновляем счётчики «На сегодня», коробки и даты повторения
+        self.refresh_decks()
+
+    def on_study_one_deck(self):
+        deck_id = self.get_selected_id(self.decksTable)
+        if deck_id is None:
+            QMessageBox.information(self, "Внимание", "Сначала выберите колоду.")
+            return
+        deck_name = self.get_selected_deck_name()
+        self.start_study(MODE_ONE_DECK, [deck_id], f"Обучение: {deck_name}")
+
+    def on_study_mix(self):
+        deck_ids = self.get_checked_deck_ids()
+        if not deck_ids:
+            QMessageBox.information(
+                self, "Внимание", "Отметьте галочками колоды для режима «Микс»."
+            )
+            return
+        self.start_study(MODE_MIX, deck_ids, "Обучение: Микс")
+
+    def on_study_marathon(self):
+        self.start_study(MODE_MARATHON, None, "Обучение: Марафон")
