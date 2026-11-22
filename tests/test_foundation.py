@@ -142,6 +142,31 @@ class FoundationTestCase(unittest.TestCase):
         )
         self.assertEqual(tomorrow.initial_count, 2)
 
+    def test_study_all_cards_and_early_interrupt(self):
+        today = date(2026, 11, 17)
+        deck = self.repo.create_deck("География")
+        self.repo.create_card(deck.id, "Франция", "Париж", today=today)
+        self.repo.create_card(deck.id, "Япония", "Токио", today=today)
+
+        # Проходим только одну карточку и прерываем сессию
+        session = create_study_session(
+            self.repo, MODE_ONE_DECK, [deck.id], shuffle=False, today=today
+        )
+        session.answer_know()
+        summary = session.get_summary()
+        self.assertTrue(summary.interrupted)
+        self.assertEqual(summary.completed_cards, 1)
+
+        # При due_only=True осталась 1 карточка, при due_only=False — снова обе
+        due_session = create_study_session(
+            self.repo, MODE_ONE_DECK, [deck.id], due_only=True, today=today
+        )
+        all_session = create_study_session(
+            self.repo, MODE_ONE_DECK, [deck.id], due_only=False, today=today
+        )
+        self.assertEqual(due_session.initial_count, 1)
+        self.assertEqual(all_session.initial_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
