@@ -149,6 +149,20 @@
     <item>
      <layout class="QHBoxLayout" name="studyBarLayout">
       <item>
+       <widget class="QPushButton" name="importCsvButton">
+        <property name="text">
+         <string>Импорт CSV</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="exportCsvButton">
+        <property name="text">
+         <string>Экспорт CSV</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="onlyDueCheckBox">
         <property name="text">
          <string>Только карточки к повторению</string>

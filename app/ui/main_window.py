@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QDialog,
+    QFileDialog,
     QHeaderView,
     QInputDialog,
     QMainWindow,
@@ -15,6 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import MODE_MARATHON, MODE_MIX, MODE_ONE_DECK
+from app.csv_io import export_to_csv, import_from_csv
 from app.exceptions import FlashcardsError
 from app.leitner import create_study_session
 from app.ui.card_dialog import CardDialog
@@ -71,6 +73,9 @@ class MainWindow(QMainWindow):
         self.studyOneButton.clicked.connect(self.on_study_one_deck)
         self.studyMixButton.clicked.connect(self.on_study_mix)
         self.studyMarathonButton.clicked.connect(self.on_study_marathon)
+
+        self.importCsvButton.clicked.connect(self.on_import_csv)
+        self.exportCsvButton.clicked.connect(self.on_export_csv)
 
     # Получение текущих выбранных элементов
 
@@ -375,3 +380,94 @@ class MainWindow(QMainWindow):
 
     def on_study_marathon(self):
         self.start_study(MODE_MARATHON, None, "Обучение: Марафон")
+
+    # Импорт и экспорт CSV
+
+    def on_import_csv(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Выберите CSV-файл для импорта", "", "CSV файлы (*.csv);;Все файлы (*.*)"
+        )
+        if not file_path:
+            return
+
+        decks = self.repo.list_decks()
+        options = ["Создавать колоды из столбца deck"]
+        option_to_deck_id = {}
+        for deck in decks:
+            label = f"В колоду: {deck.name}"
+            options.append(label)
+            option_to_deck_id[label] = deck.id
+
+        choice, ok = QInputDialog.getItem(
+            self,
+            "Режим импорта",
+            "Куда загрузить карточки:",
+            options,
+            0,
+            False,
+        )
+        if not ok:
+            return
+
+        target_deck_id = option_to_deck_id.get(choice)
+        try:
+            report = import_from_csv(self.repo, file_path, target_deck_id=target_deck_id)
+        except FlashcardsError as exc:
+            QMessageBox.warning(self, "Ошибка импорта", str(exc))
+            return
+
+        self.refresh_decks(select_deck_id=target_deck_id)
+        QMessageBox.information(self, "Отчёт об импорте", report.format_text())
+
+    def on_export_csv(self):
+        decks = self.repo.list_decks()
+        if not decks:
+            QMessageBox.information(self, "Внимание", "Нет колод для экспорта.")
+            return
+
+        options = ["Все колоды"]
+        selected_id = self.get_selected_id(self.decksTable)
+        checked_ids = self.get_checked_deck_ids()
+
+        if selected_id is not None:
+            options.append("Выбранная колода")
+        if checked_ids:
+            options.append("Отмеченные галочками колоды")
+
+        choice, ok = QInputDialog.getItem(
+            self,
+            "Экспорт CSV",
+            "Какие колоды выгрузить:",
+            options,
+            0,
+            False,
+        )
+        if not ok:
+            return
+
+        if choice == "Выбранная колода":
+            deck_ids = [selected_id]
+        elif choice == "Отмеченные галочками колоды":
+            deck_ids = checked_ids
+        else:
+            deck_ids = None
+
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Сохранить CSV-файл", "flashcards_export.csv", "CSV файлы (*.csv)"
+        )
+        if not file_path:
+            return
+
+        try:
+            report = export_to_csv(self.repo, file_path, deck_ids=deck_ids)
+        except FlashcardsError as exc:
+            QMessageBox.warning(self, "Ошибка экспорта", str(exc))
+            return
+
+        message = (
+            f"Экспортировано колод: {report.exported_decks}\n"
+            f"Экспортировано карточек: {report.exported_cards}"
+        )
+        if report.warnings:
+            message += "\n\nПредупреждения:\n" + "\n".join(report.warnings)
+        QMessageBox.information(self, "Экспорт завершён", message)
