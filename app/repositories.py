@@ -1,5 +1,3 @@
-# Работа с колодами, карточками, поиском и файлами изображений.
-
 import shutil
 import sqlite3
 import uuid
@@ -17,14 +15,11 @@ from app.exceptions import DuplicateError, ImageError, NotFoundError, Validation
 from app.models import Card, Deck, DeckSummary
 
 
-# Хранилище данных: выполняет все операции с БД и картинками
 class FlashcardRepository:
     def __init__(self, db, images_dir):
         self.db = db
         self.images_dir = Path(images_dir)
         self.images_dir.mkdir(parents=True, exist_ok=True)
-
-    # Проверка данных
 
     def check_deck_name(self, name):
         cleaned = name.strip()
@@ -34,7 +29,7 @@ class FlashcardRepository:
             raise ValidationError(
                 f"Название колоды не должно превышать {MAX_DECK_NAME_LENGTH} символов."
             )
-        # casefold() надёжнее lower() при сравнении разных алфавитов
+        # «Английский» и «английский» должны считаться одним названием
         return cleaned, cleaned.casefold()
 
     def check_card_side(self, text, has_image, side_label):
@@ -49,15 +44,11 @@ class FlashcardRepository:
             )
         return cleaned
 
-    # Работа с файлами изображений
-
-    # Возвращает полный путь к сохранённой картинке или None
     def get_image_path(self, filename):
         if not filename:
             return None
         return self.images_dir / filename
 
-    # Проверяет формат картинки и копирует её в папку приложения с уникальным именем
     def copy_image(self, source):
         src_path = Path(source)
         if not src_path.is_file():
@@ -68,7 +59,7 @@ class FlashcardRepository:
             raise ImageError("Поддерживаются только изображения PNG и JPG/JPEG.")
 
         self.images_dir.mkdir(parents=True, exist_ok=True)
-        # Уникальное имя исключает перезапись файлов с одинаковым названием из разных папок
+        # два файла apple.png из разных папок не должны затирать друг друга
         unique_name = f"{uuid.uuid4().hex}{ext}"
         dest_path = self.images_dir / unique_name
 
@@ -79,17 +70,15 @@ class FlashcardRepository:
 
         return unique_name
 
-    # Удаляет файл картинки с диска. Если файл занят, оставляем его: данные в БД уже сохранены
     def delete_image_file(self, filename):
         file_path = self.images_dir / filename
         if file_path.is_file():
             try:
                 file_path.unlink()
             except OSError:
-                pass
+                pass  # файл занят, в базе имя уже убрано
 
-    # Удаляет файлы изображений, если на них больше не ссылается ни одна карточка.
-    # Вызывается после сохранения изменений в БД.
+    # файл удаляем только после успешной записи, иначе откат базы оставит карточку без картинки
     def delete_unused_images(self, filenames):
         conn = self.db.connect()
         try:
@@ -105,12 +94,9 @@ class FlashcardRepository:
         finally:
             conn.close()
 
-    # Удаляет только что скопированные файлы, если запись в БД завершилась ошибкой
     def cleanup_copied_files(self, filenames):
         for name in filenames:
             self.delete_image_file(name)
-
-    # Преобразование строк БД в модели
 
     def row_to_deck(self, row):
         return Deck(
@@ -132,9 +118,6 @@ class FlashcardRepository:
             created_at=datetime.fromisoformat(row["created_at"]),
         )
 
-    # Операции с колодами
-
-    # Создаёт новую колоду с проверкой уникальности названия
     def create_deck(self, name):
         cleaned, normalized = self.check_deck_name(name)
         now = datetime.now().isoformat(timespec="seconds")
@@ -156,7 +139,6 @@ class FlashcardRepository:
 
         return self.row_to_deck(row)
 
-    # Переименовывает существующую колоду
     def rename_deck(self, deck_id, new_name):
         cleaned, normalized = self.check_deck_name(new_name)
 
@@ -177,7 +159,6 @@ class FlashcardRepository:
 
         return self.row_to_deck(row)
 
-    # Удаляет колоду, все её карточки и связанные файлы изображений
     def delete_deck(self, deck_id):
         conn = self.db.connect()
         try:
@@ -187,7 +168,7 @@ class FlashcardRepository:
                     (deck_id,),
                 ).fetchall()
 
-                # Собираем имена картинок до удаления колоды (карточки удалятся каскадно)
+                # имена картинок надо снять до DELETE: карточки уйдут каскадом
                 images_to_check = []
                 for row in rows:
                     images_to_check.append(row["front_image"])
@@ -201,7 +182,6 @@ class FlashcardRepository:
 
         self.delete_unused_images(images_to_check)
 
-    # Возвращает колоду по её id
     def get_deck(self, deck_id):
         conn = self.db.connect()
         try:
@@ -213,7 +193,6 @@ class FlashcardRepository:
             raise NotFoundError(f"Колода с id={deck_id} не найдена.")
         return self.row_to_deck(row)
 
-    # Возвращает список колод с общим числом карточек и числом карточек на сегодня
     def list_decks(self, today=None):
         if today is not None:
             target_date = today.isoformat()
@@ -252,9 +231,6 @@ class FlashcardRepository:
             result.append(summary)
         return result
 
-    # Операции с карточками
-
-    # Создаёт карточку в коробке 1 со сроком повторения «сегодня»
     def create_card(
         self,
         deck_id,
@@ -321,13 +297,11 @@ class FlashcardRepository:
             finally:
                 conn.close()
         except Exception:
-            # Если при сохранении в БД возникла ошибка, убираем скопированные картинки
             self.cleanup_copied_files(copied_files)
             raise
 
         return self.row_to_card(row)
 
-    # Обновляет текст и картинки карточки. По умолчанию старые картинки сохраняются.
     def update_card(
         self,
         card_id,
@@ -349,7 +323,6 @@ class FlashcardRepository:
 
         existing = self.row_to_card(row)
 
-        # Заранее определяем, останутся ли картинки после редактирования, чтобы проверить стороны
         will_have_front_img = (new_front_image is not None) or (
             existing.front_image is not None and not remove_front_image
         )
@@ -363,7 +336,6 @@ class FlashcardRepository:
         copied_files = []
         old_images = []
         try:
-            # Определяем новое состояние картинки для лицевой стороны
             if new_front_image is not None:
                 front_img_name = self.copy_image(new_front_image)
                 copied_files.append(front_img_name)
@@ -374,7 +346,6 @@ class FlashcardRepository:
             else:
                 front_img_name = existing.front_image
 
-            # Определяем новое состояние картинки для оборотной стороны
             if new_back_image is not None:
                 back_img_name = self.copy_image(new_back_image)
                 copied_files.append(back_img_name)
@@ -406,11 +377,9 @@ class FlashcardRepository:
             self.cleanup_copied_files(copied_files)
             raise
 
-        # Старые картинки удаляем только после успешного сохранения в БД
         self.delete_unused_images(old_images)
         return self.row_to_card(updated_row)
 
-    # Обновляет номер коробки и дату следующего повторения после ответа пользователя
     def update_card_progress(self, card_id, box, next_review_date):
         if box < MIN_BOX or box > MAX_BOX:
             raise ValidationError(f"Номер коробки должен быть от {MIN_BOX} до {MAX_BOX}.")
@@ -430,7 +399,6 @@ class FlashcardRepository:
 
         return self.row_to_card(row)
 
-    # Удаляет карточку и неиспользуемые файлы изображений
     def delete_card(self, card_id):
         conn = self.db.connect()
         try:
@@ -447,7 +415,6 @@ class FlashcardRepository:
 
         self.delete_unused_images([row["front_image"], row["back_image"]])
 
-    # Возвращает карточки колоды; если задан search_query, фильтрует без учёта регистра
     def get_cards_by_deck(self, deck_id, search_query=""):
         conn = self.db.connect()
         try:
@@ -465,7 +432,7 @@ class FlashcardRepository:
         if not needle:
             return cards
 
-        # Фильтрация в Python гарантирует корректный поиск по кириллице без учёта регистра
+        # LIKE в SQLite не различает регистр кириллицы
         filtered = []
         for card in cards:
             in_front = needle in card.front_text.casefold()
@@ -474,7 +441,6 @@ class FlashcardRepository:
                 filtered.append(card)
         return filtered
 
-    # Выбирает карточки для обучения. Если deck_ids=None, берутся все колоды.
     def get_cards_for_study(self, deck_ids=None, due_only=True, today=None):
         if deck_ids is not None and len(deck_ids) == 0:
             return []

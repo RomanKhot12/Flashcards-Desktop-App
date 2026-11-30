@@ -1,5 +1,3 @@
-# Главное окно приложения: список колод, таблица карточек, поиск и запуск обучения.
-
 from pathlib import Path
 
 from PyQt6 import uic
@@ -23,13 +21,11 @@ from app.ui.card_dialog import CardDialog
 from app.ui.study_dialog import StudyDialog
 
 
-# Главное окно: управление колодами, карточками и режимами обучения
 class MainWindow(QMainWindow):
     def __init__(self, repo):
         super().__init__()
         self.repo = repo
 
-        # Загружаем разметку окна, созданную для Qt Designer
         ui_path = Path(__file__).resolve().parent / "main_window.ui"
         uic.loadUi(str(ui_path), self)
 
@@ -37,7 +33,6 @@ class MainWindow(QMainWindow):
         self.connect_signals()
         self.refresh_decks()
 
-    # Настраиваем выделение строк, запрет прямого редактирования ячеек и ширину столбцов
     def setup_tables(self):
         for table in (self.decksTable, self.cardsTable):
             table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -57,7 +52,6 @@ class MainWindow(QMainWindow):
         cards_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         cards_header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
 
-    # Подключаем кнопки и поля к обработчикам
     def connect_signals(self):
         self.decksTable.itemSelectionChanged.connect(self.on_deck_selected)
         self.searchInput.textChanged.connect(self.on_search_changed)
@@ -76,8 +70,6 @@ class MainWindow(QMainWindow):
 
         self.importCsvButton.clicked.connect(self.on_import_csv)
         self.exportCsvButton.clicked.connect(self.on_export_csv)
-
-    # Получение текущих выбранных элементов
 
     def get_selected_id(self, table):
         selected_rows = table.selectionModel().selectedRows()
@@ -98,7 +90,6 @@ class MainWindow(QMainWindow):
             return ""
         return item.text()
 
-    # Возвращает id колод, отмеченных галочками (для режима «Микс»)
     def get_checked_deck_ids(self):
         checked_ids = []
         for row_idx in range(self.decksTable.rowCount()):
@@ -111,8 +102,6 @@ class MainWindow(QMainWindow):
                     checked_ids.append(deck_id)
         return checked_ids
 
-    # Обновление таблиц
-
     def refresh_decks(self, select_deck_id=None):
         if select_deck_id is None:
             select_deck_id = self.get_selected_id(self.decksTable)
@@ -124,7 +113,7 @@ class MainWindow(QMainWindow):
         row_to_select = -1
         for row_idx, deck in enumerate(decks):
             name_item = QTableWidgetItem(deck.name)
-            name_item.setData(Qt.ItemDataRole.UserRole, deck.id)
+            name_item.setData(Qt.ItemDataRole.UserRole, deck.id)  # в ячейке имя, id храним рядом
             name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             if deck.id in checked_ids:
                 name_item.setCheckState(Qt.CheckState.Checked)
@@ -192,8 +181,6 @@ class MainWindow(QMainWindow):
             return "Нет"
         return ", ".join(parts)
 
-    # Действия с колодами
-
     def on_create_deck(self):
         name, ok = QInputDialog.getText(self, "Новая колода", "Название колоды:")
         if not ok:
@@ -247,8 +234,6 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Ошибка", str(exc))
             return
         self.refresh_decks()
-
-    # Действия с карточками
 
     def on_create_card(self):
         deck_id = self.get_selected_id(self.decksTable)
@@ -337,8 +322,6 @@ class MainWindow(QMainWindow):
             return
         self.refresh_decks(select_deck_id=deck_id)
 
-    # Запуск режимов обучения
-
     def start_study(self, mode, deck_ids, title):
         due_only = self.onlyDueCheckBox.isChecked()
         try:
@@ -358,7 +341,6 @@ class MainWindow(QMainWindow):
 
         dialog = StudyDialog(session, self.repo, title=title, parent=self)
         dialog.exec()
-        # После обучения обновляем счётчики «На сегодня», коробки и даты повторения
         self.refresh_decks()
 
     def on_study_one_deck(self):
@@ -380,8 +362,6 @@ class MainWindow(QMainWindow):
 
     def on_study_marathon(self):
         self.start_study(MODE_MARATHON, None, "Обучение: Марафон")
-
-    # Импорт и экспорт CSV
 
     def on_import_csv(self):
         file_path, _ = QFileDialog.getOpenFileName(

@@ -1,5 +1,3 @@
-# Точка входа для запуска графического интерфейса Flashcards.
-
 import sys
 
 from PyQt6.QtWidgets import QApplication
@@ -11,7 +9,7 @@ from app.ui.main_window import MainWindow
 
 
 def main():
-    # Инициализируем локальную базу SQLite (.db) и папку для картинок
+    # база и картинки лежат в ~/.flashcards
     db = Database(get_db_path())
     db.initialize()
     repo = FlashcardRepository(db, get_images_dir())

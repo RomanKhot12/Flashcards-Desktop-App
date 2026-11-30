@@ -1,5 +1,3 @@
-# Автотесты для проверки базы данных, картинок, алгоритма Лейтнера и сессии.
-
 import tempfile
 import unittest
 from datetime import date, timedelta
@@ -14,7 +12,6 @@ from app.repositories import FlashcardRepository
 
 class FoundationTestCase(unittest.TestCase):
     def setUp(self):
-        # Создаём временную папку, чтобы тесты не затрагивали реальные данные
         self.tmp_dir = tempfile.TemporaryDirectory()
         root = Path(self.tmp_dir.name)
 
@@ -23,7 +20,6 @@ class FoundationTestCase(unittest.TestCase):
         self.images_dir = root / "images"
         self.repo = FlashcardRepository(self.db, self.images_dir)
 
-        # Тестовые файлы-заглушки изображений
         self.sample_png = root / "sample.png"
         self.sample_png.write_bytes(b"fake-png")
         self.sample_jpg = root / "sample.jpg"
@@ -36,7 +32,6 @@ class FoundationTestCase(unittest.TestCase):
         deck = self.repo.create_deck("  Английский: глаголы  ")
         self.assertEqual(deck.name, "Английский: глаголы")
 
-        # Проверка уникальности без учёта регистра для кириллицы
         with self.assertRaises(DuplicateError):
             self.repo.create_deck("английский: глаголы")
 
@@ -60,7 +55,6 @@ class FoundationTestCase(unittest.TestCase):
         stored_png = self.images_dir / card.back_image
         self.assertTrue(stored_png.is_file())
 
-        # Заменяем картинку на другую — старый файл должен удалиться с диска
         updated = self.repo.update_card(
             card.id,
             front_text="Ядро",
@@ -71,7 +65,6 @@ class FoundationTestCase(unittest.TestCase):
         stored_jpg = self.images_dir / updated.back_image
         self.assertTrue(stored_jpg.is_file())
 
-        # При удалении колоды удаляются карточки и все их изображения
         self.repo.delete_deck(deck.id)
         self.assertFalse(stored_jpg.exists())
         with self.assertRaises(NotFoundError):
@@ -95,7 +88,6 @@ class FoundationTestCase(unittest.TestCase):
     def test_leitner_and_study_modes(self):
         today = date(2026, 11, 17)
 
-        # Проверяем расчёт коробок и интервалов
         self.assertEqual(calculate_next_review(1, True, today), (2, today + timedelta(days=1)))
         self.assertEqual(calculate_next_review(4, True, today), (5, today + timedelta(days=14)))
         self.assertEqual(calculate_next_review(5, True, today), (5, today + timedelta(days=14)))
@@ -117,7 +109,6 @@ class FoundationTestCase(unittest.TestCase):
         session = create_study_session(self.repo, MODE_MARATHON, shuffle=False, today=today)
         self.assertEqual(session.current_card.id, c1.id)
 
-        # «Не знаю» переносит карточку в конец текущей очереди
         session.answer_dont_know()
         self.assertEqual(session.current_card.id, c2.id)
 
@@ -132,11 +123,9 @@ class FoundationTestCase(unittest.TestCase):
         self.assertEqual(summary.dont_know_count, 1)
         self.assertEqual(summary.completed_cards, 2)
 
-        # На сегодня все карточки повторены
         empty_today = create_study_session(self.repo, MODE_MARATHON, today=today)
         self.assertTrue(empty_today.is_finished)
 
-        # Завтра обе карточки снова появятся (коробка 2 = +1 день)
         tomorrow = create_study_session(
             self.repo, MODE_MARATHON, today=today + timedelta(days=1)
         )
@@ -148,7 +137,6 @@ class FoundationTestCase(unittest.TestCase):
         self.repo.create_card(deck.id, "Франция", "Париж", today=today)
         self.repo.create_card(deck.id, "Япония", "Токио", today=today)
 
-        # Проходим только одну карточку и прерываем сессию
         session = create_study_session(
             self.repo, MODE_ONE_DECK, [deck.id], shuffle=False, today=today
         )
@@ -157,7 +145,6 @@ class FoundationTestCase(unittest.TestCase):
         self.assertTrue(summary.interrupted)
         self.assertEqual(summary.completed_cards, 1)
 
-        # При due_only=True осталась 1 карточка, при due_only=False — снова обе
         due_session = create_study_session(
             self.repo, MODE_ONE_DECK, [deck.id], due_only=True, today=today
         )

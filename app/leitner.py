@@ -1,5 +1,3 @@
-# Алгоритм интервального повторения (система Лейтнера) и учебная сессия.
-
 import random
 from datetime import date, timedelta
 
@@ -14,7 +12,6 @@ from app.config import (
 from app.models import SessionSummary
 
 
-# Считает новую коробку и дату следующего повторения по правилам Лейтнера
 def calculate_next_review(current_box, known, today=None):
     if today is not None:
         base_date = today
@@ -22,14 +19,13 @@ def calculate_next_review(current_box, known, today=None):
         base_date = date.today()
 
     if known:
-        # Переводим в следующую коробку, но не выше 5-й
+        # выше 5-й коробки не поднимаем
         new_box = current_box + 1
         if new_box > MAX_BOX:
             new_box = MAX_BOX
         if new_box < MIN_BOX:
             new_box = MIN_BOX
     else:
-        # При ошибке карточка всегда возвращается в 1-ю коробку
         new_box = MIN_BOX
 
     interval_days = LEITNER_INTERVALS[new_box]
@@ -37,13 +33,11 @@ def calculate_next_review(current_box, known, today=None):
     return new_box, next_date
 
 
-# Управляет очередью карточек и статистикой в рамках одной учебной сессии
 class StudySession:
     def __init__(self, repo, cards, shuffle=True, today=None):
         self.repo = repo
         self.today = today
 
-        # Копируем список карточек и при необходимости перемешиваем
         self.queue = list(cards)
         if shuffle:
             random.shuffle(self.queue)
@@ -71,12 +65,11 @@ class StudySession:
             return None
         return self.queue[0]
 
-    # Ответ «Знаю»: обновляем коробку в БД и убираем карточку из текущей очереди
     def answer_know(self):
         card = self.require_current_card()
         new_box, next_date = calculate_next_review(card.box, known=True, today=self.today)
 
-        # Сразу сохраняем прогресс в базу данных (если сессию прервут, прогресс не пропадёт)
+        # пишем в базу сразу, чтобы «Завершить» не откатывало уже данные ответы
         updated = self.save_progress(card, new_box, next_date)
 
         self.queue.pop(0)
@@ -85,7 +78,6 @@ class StudySession:
         self.know_count += 1
         return updated
 
-    # Ответ «Не знаю»: сбрасываем в коробку 1 и ставим карточку в конец очереди
     def answer_dont_know(self):
         card = self.require_current_card()
         new_box, next_date = calculate_next_review(card.box, known=False, today=self.today)
@@ -93,11 +85,10 @@ class StudySession:
         updated = self.save_progress(card, new_box, next_date)
 
         self.queue.pop(0)
-        self.queue.append(updated)
+        self.queue.append(updated)  # спросим ещё раз в этой же тренировке
         self.dont_know_count += 1
         return updated
 
-    # Возвращает итоговую статистику сессии
     def get_summary(self):
         return SessionSummary(
             initial_cards=self.initial_cards,
@@ -118,7 +109,6 @@ class StudySession:
         return self.repo.update_card_progress(card.id, new_box, next_date)
 
 
-# Создаёт учебную сессию для одного из трёх режимов: одна колода, микс или марафон
 def create_study_session(repo, mode, deck_ids=None, due_only=True, shuffle=True, today=None):
     if mode == MODE_ONE_DECK:
         if not deck_ids or len(deck_ids) != 1:

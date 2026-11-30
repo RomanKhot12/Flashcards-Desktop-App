@@ -1,5 +1,3 @@
-# Окно обучения: показ карточек, горячие клавиши и итоги сессии.
-
 from pathlib import Path
 
 from PyQt6 import uic
@@ -9,12 +7,10 @@ from PyQt6.QtWidgets import QDialog, QMessageBox
 
 from app.exceptions import FlashcardsError
 
-# Максимальный размер картинки в окне обучения
 IMAGE_MAX_WIDTH = 360
 IMAGE_MAX_HEIGHT = 220
 
 
-# Окно прохождения учебной сессии
 class StudyDialog(QDialog):
     def __init__(self, session, repo, title="Обучение", parent=None):
         super().__init__(parent)
@@ -26,7 +22,7 @@ class StudyDialog(QDialog):
         uic.loadUi(str(ui_path), self)
         self.setWindowTitle(title)
 
-        # Убираем фокус с кнопок, чтобы Пробел всегда открывал ответ, а не нажимал случайную кнопку
+        # иначе Пробел жмёт кнопку в фокусе, а не открывает ответ
         for button in (
             self.showAnswerButton,
             self.dontKnowButton,
@@ -45,7 +41,6 @@ class StudyDialog(QDialog):
 
         self.show_current_card()
 
-    # Загружает и масштабирует картинку стороны, или скрывает поле, если картинки нет
     def show_side_image(self, label, filename):
         label.setPixmap(QPixmap())
         label.setText("")
@@ -73,13 +68,11 @@ class StudyDialog(QDialog):
         )
         label.setPixmap(scaled)
 
-    # Обновляет текст «Осталось N карточек» и полосу прогресса
     def update_progress(self):
         remaining = self.session.remaining_count
         self.progressLabel.setText(f"Осталось {remaining} карточек")
         self.progressBar.setValue(len(self.session.completed_ids))
 
-    # Показывает текущую карточку (сначала только лицевую сторону)
     def show_current_card(self):
         self.update_progress()
         card = self.session.current_card
@@ -97,13 +90,11 @@ class StudyDialog(QDialog):
         self.backTextEdit.setVisible(bool(card.back_text))
         self.show_side_image(self.backImageLabel, card.back_image)
 
-        # Сначала оборот и кнопки оценки скрыты
         self.backGroupBox.setVisible(False)
         self.showAnswerButton.setVisible(True)
         self.dontKnowButton.setVisible(False)
         self.knowButton.setVisible(False)
 
-    # Открывает оборотную сторону и кнопки оценки
     def on_show_answer(self):
         if self.answer_shown or self.session.is_finished:
             return
@@ -114,7 +105,6 @@ class StudyDialog(QDialog):
         self.dontKnowButton.setVisible(True)
         self.knowButton.setVisible(True)
 
-    # Ответ «Не знаю»: карточка вернётся в коробку 1 и уйдёт в конец очереди
     def on_dont_know(self):
         if not self.answer_shown or self.session.is_finished:
             return
@@ -125,7 +115,6 @@ class StudyDialog(QDialog):
             return
         self.show_current_card()
 
-    # Ответ «Знаю»: карточка переходит в следующую коробку и уходит из очереди
     def on_know(self):
         if not self.answer_shown or self.session.is_finished:
             return
@@ -136,11 +125,9 @@ class StudyDialog(QDialog):
             return
         self.show_current_card()
 
-    # Досрочное завершение: уже данные ответы сохранены в БД
     def on_finish_early(self):
         self.close()
 
-    # Показывает итоги, когда все карточки сессии пройдены
     def finish_session(self):
         summary = self.session.get_summary()
         message = (
@@ -151,7 +138,7 @@ class StudyDialog(QDialog):
         QMessageBox.information(self, "Итоги сессии", message)
         self.accept()
 
-    # Горячие клавиши: Пробел (показать ответ), 1 (Не знаю), 2 (Знаю)
+    # Пробел — ответ, 1 — не знаю, 2 — знаю
     def keyPressEvent(self, event):
         key = event.key()
         if key == Qt.Key.Key_Space and not self.answer_shown:

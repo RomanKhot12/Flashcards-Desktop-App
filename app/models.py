@@ -1,9 +1,6 @@
-# Модели данных приложения: колода, карточка и итоги сессии.
-
 from datetime import date
 
 
-# Колода карточек
 class Deck:
     def __init__(self, name, id=None, created_at=None):
         self.id = id
@@ -11,7 +8,7 @@ class Deck:
         self.created_at = created_at
 
 
-# Краткая информация о колоде для отображения в списке главного окна
+# строка списка колод: имя и два счётчика
 class DeckSummary:
     def __init__(self, id, name, total_cards, due_cards, created_at):
         self.id = id
@@ -21,7 +18,6 @@ class DeckSummary:
         self.created_at = created_at
 
 
-# Двусторонняя карточка с текстом и необязательными картинками
 class Card:
     def __init__(
         self,
@@ -45,7 +41,7 @@ class Card:
         self.next_review_date = next_review_date
         self.created_at = created_at
 
-    # Проверяет, пора ли повторять карточку (сравниваем только даты, без времени)
+    # сравниваем только дату, без времени суток
     def is_due(self, on_date=None):
         if self.next_review_date is None:
             return True
@@ -56,7 +52,6 @@ class Card:
         return self.next_review_date <= check_date
 
 
-# Итоги учебной сессии для показа пользователю в конце обучения
 class SessionSummary:
     def __init__(self, initial_cards, completed_cards, know_count, dont_know_count, interrupted):
         self.initial_cards = initial_cards

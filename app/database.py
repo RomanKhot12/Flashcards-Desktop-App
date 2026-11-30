@@ -1,10 +1,8 @@
-# Подключение к локальной базе SQLite и создание таблиц.
-
 import sqlite3
 from pathlib import Path
 
-# Поле name_normalized хранит название в нижнем регистре (.casefold()),
-# чтобы уникальность работала и для кириллицы (встроенный NOCASE в SQLite её не учитывает).
+# name_normalized — название через casefold().
+# У SQLite NOCASE не видит регистр русских букв, поэтому уникальность держим сами.
 SCHEMA_SQL = (
     "CREATE TABLE IF NOT EXISTS decks (\n"
     "    id INTEGER PRIMARY KEY AUTOINCREMENT,\n"
@@ -29,26 +27,23 @@ SCHEMA_SQL = (
 )
 
 
-# Отвечает за подключение к SQLite и первичную настройку таблиц
 class Database:
     def __init__(self, db_path):
         self.db_path = Path(db_path)
 
-    # Открывает соединение с БД и включает каскадное удаление (foreign_keys).
-    # Соединение нужно закрывать через conn.close(): with conn его не закрывает.
     def connect(self):
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
-        # В SQLite внешние ключи выключены по умолчанию — включаем при каждом подключении
+        # внешние ключи в SQLite сами не включаются
         conn.execute("PRAGMA foreign_keys = ON;")
         return conn
 
-    # Создаёт таблицы и индексы, если база ещё пустая
     def initialize(self):
         conn = self.connect()
         try:
             with conn:
                 conn.executescript(SCHEMA_SQL)
         finally:
+            # with conn только фиксирует транзакцию, файл на Windows надо закрывать самим
             conn.close()

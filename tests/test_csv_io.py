@@ -1,5 +1,3 @@
-# Автотесты для импорта и экспорта CSV.
-
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,7 +44,6 @@ class CsvIoTestCase(unittest.TestCase):
         self.assertEqual(report.imported_count, 3)
         self.assertEqual(report.skipped_count, 2)
         self.assertEqual(len(report.errors), 2)
-        # Два предупреждения для строки cat: missing.png и anim.gif
         self.assertEqual(len(report.warnings), 2)
 
         decks = self.repo.list_decks()
@@ -57,7 +54,6 @@ class CsvIoTestCase(unittest.TestCase):
         self.assertEqual(len(eng_cards), 2)
         self.assertIsNotNone(eng_cards[0].back_image)
         self.assertTrue(self.repo.get_image_path(eng_cards[0].back_image).is_file())
-        # Для cat картинки не импортировались, но сама карточка сохранилась
         self.assertIsNone(eng_cards[1].front_image)
         self.assertIsNone(eng_cards[1].back_image)
 
@@ -93,7 +89,6 @@ class CsvIoTestCase(unittest.TestCase):
         self.assertEqual(exp_report.exported_cards, 2)
         self.assertTrue(export_file.is_file())
 
-        # Импортируем выгруженный файл в совершенно новую пустую базу
         db2 = Database(self.root / "flashcards_copy.db")
         db2.initialize()
         repo2 = FlashcardRepository(db2, self.root / "images_copy")

@@ -1,5 +1,3 @@
-# Импорт и экспорт колод и карточек в формате CSV.
-
 import csv
 import io
 import shutil
@@ -9,11 +7,9 @@ from pathlib import Path
 from app.config import ALLOWED_IMAGE_EXTENSIONS, MIN_BOX
 from app.exceptions import ImageError, NotFoundError, ValidationError
 
-# Порядок столбцов при экспорте CSV (по ТЗ)
 CSV_COLUMNS = ("deck", "front", "back", "front_image", "back_image")
 
 
-# Итоговый отчёт об импорте CSV
 class ImportReport:
     def __init__(self):
         self.imported_count = 0
@@ -39,7 +35,6 @@ class ImportReport:
         return "\n".join(lines)
 
 
-# Итоговый отчёт об экспорте CSV
 class ExportReport:
     def __init__(self):
         self.exported_decks = 0
@@ -47,7 +42,6 @@ class ExportReport:
         self.warnings = []
 
 
-# Определяет разделитель (';' или ',') по строке заголовка CSV
 def detect_delimiter(header_line):
     semicolons = header_line.count(";")
     commas = header_line.count(",")
@@ -56,14 +50,13 @@ def detect_delimiter(header_line):
     return ";"
 
 
-# Читает CSV-файл в UTF-8 (с BOM или без) и возвращает заголовки и строки
 def read_csv_rows(csv_path):
     path = Path(csv_path)
     if not path.is_file():
         raise ValidationError(f"Файл не найден: {path}")
 
     try:
-        raw_text = path.read_text(encoding="utf-8-sig")
+        raw_text = path.read_text(encoding="utf-8-sig")  # BOM от Excel так тоже читается
     except UnicodeDecodeError as exc:
         raise ValidationError("Файл должен быть в кодировке UTF-8.") from exc
     except OSError as exc:
@@ -76,6 +69,7 @@ def read_csv_rows(csv_path):
     delimiter = detect_delimiter(first_line)
 
     try:
+        # newline="" чтобы перевод строки внутри кавычек не резался
         reader = csv.reader(io.StringIO(raw_text, newline=""), delimiter=delimiter)
         all_rows = list(reader)
     except csv.Error as exc:
@@ -90,7 +84,6 @@ def read_csv_rows(csv_path):
     return headers, all_rows[1:]
 
 
-# Ищет столбец в строке CSV по словарю индексов и возвращает значение или пустую строку
 def get_cell(row, col_index, col_name):
     idx = col_index.get(col_name)
     if idx is None or idx >= len(row):
@@ -98,7 +91,6 @@ def get_cell(row, col_index, col_name):
     return row[idx]
 
 
-# Проверяет путь к картинке из CSV (относительно папки CSV-файла)
 def resolve_import_image(csv_dir, raw_path, row_num, side_name, warnings):
     cleaned = raw_path.strip()
     if not cleaned:
@@ -125,8 +117,6 @@ def resolve_import_image(csv_dir, raw_path, row_num, side_name, warnings):
     return img_path
 
 
-# Импортирует карточки из CSV одной транзакцией.
-# Если target_deck_id=None, колоды берутся из столбца deck (при отсутствии создаются).
 def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
     path = Path(csv_path)
     headers, data_rows = read_csv_rows(path)
@@ -154,7 +144,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
     conn = repo.db.connect()
     try:
         with conn:
-            # Загружаем уже существующие колоды (name_normalized -> id)
             decks_by_norm = {}
             for row in conn.execute("SELECT id, name_normalized FROM decks").fetchall():
                 decks_by_norm[row["name_normalized"]] = row["id"]
@@ -166,7 +155,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                 if exists is None:
                     raise NotFoundError(f"Колода с id={target_deck_id} не найдена.")
 
-            # Множество пар (deck_id, front_text.casefold()) для проверки дубликатов
             existing_fronts = set()
             for row in conn.execute("SELECT deck_id, front_text FROM cards").fetchall():
                 front_norm = row["front_text"].strip().casefold()
@@ -174,10 +162,8 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     existing_fronts.add((row["deck_id"], front_norm))
 
             for offset, row in enumerate(data_rows):
-                # Строка 1 — заголовок, поэтому данные начинаются со строки 2
-                row_num = offset + 2
+                row_num = offset + 2  # первая строка файла — заголовок
 
-                # Пропускаем полностью пустые строки в конце файла
                 is_blank = True
                 for cell in row:
                     if cell.strip():
@@ -186,7 +172,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                 if is_blank:
                     continue
 
-                # Определяем колоду для строки
                 if target_deck_id is not None:
                     deck_id = target_deck_id
                     need_create_deck = False
@@ -221,7 +206,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     csv_dir, raw_back_img, row_num, "оборотной", row_warnings
                 )
 
-                # Проверяем текст и наличие картинок для обеих сторон
                 try:
                     clean_front = repo.check_card_side(
                         raw_front, front_img_src is not None, "лицевой"
@@ -234,7 +218,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     report.errors.append(f"Строка {row_num}: {exc}")
                     continue
 
-                # Проверяем дубликат: та же колода и тот же текст лицевой стороны
                 front_norm = clean_front.casefold()
                 if deck_id is not None and front_norm and (deck_id, front_norm) in existing_fronts:
                     report.skipped_count += 1
@@ -243,7 +226,7 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     )
                     continue
 
-                # Копируем картинки только после того, как строка прошла все проверки
+                # картинку копируем только если строка уже прошла проверки
                 front_img_name = None
                 if front_img_src is not None:
                     try:
@@ -260,7 +243,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     except ImageError as exc:
                         row_warnings.append(f"Строка {row_num}: {exc}")
 
-                # Если картинка не скопировалась и текста нет — пропускаем строку
                 if (not clean_front and front_img_name is None) or (
                     not clean_back and back_img_name is None
                 ):
@@ -274,7 +256,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                     )
                     continue
 
-                # Создаём новую колоду только если в ней действительно появилась валидная карточка
                 if need_create_deck:
                     cursor = conn.execute(
                         "INSERT INTO decks (name, name_normalized, created_at) VALUES (?, ?, ?)",
@@ -305,7 +286,7 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
                 report.warnings.extend(row_warnings)
                 report.imported_count += 1
     except Exception:
-        # При критической ошибке БД откатывается сама, а скопированные картинки убираем вручную
+        # транзакция откатится сама, файлы картинок — нет
         repo.cleanup_copied_files(copied_files)
         raise
     finally:
@@ -314,7 +295,6 @@ def import_from_csv(repo, csv_path, target_deck_id=None, today=None):
     return report
 
 
-# Копирует картинку карточки в папку images/ рядом с экспортируемым CSV и возвращает относительный путь
 def copy_image_for_export(repo, filename, export_images_dir, warnings):
     if not filename:
         return ""
@@ -335,7 +315,6 @@ def copy_image_for_export(repo, filename, export_images_dir, warnings):
     return f"images/{filename}"
 
 
-# Экспортирует выбранные колоды (или все, если deck_ids=None) в CSV-файл в UTF-8 с BOM
 def export_to_csv(repo, csv_path, deck_ids=None):
     all_decks = repo.list_decks()
     if deck_ids is None:
@@ -373,6 +352,7 @@ def export_to_csv(repo, csv_path, deck_ids=None):
             report.exported_cards += 1
 
     try:
+        # BOM нужен, чтобы Excel сразу увидел кириллицу
         with out_path.open("w", encoding="utf-8-sig", newline="") as file_obj:
             writer = csv.writer(file_obj, delimiter=";")
             writer.writerow(CSV_COLUMNS)
